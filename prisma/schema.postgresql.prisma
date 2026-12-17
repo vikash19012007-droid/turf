@@ -1,0 +1,202 @@
+// PostgreSQL / Supabase copy of prisma/schema.prisma
+// Copy over prisma/schema.prisma if migrating from SQLite to Supabase Postgres.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                      String                   @id @default(cuid())
+  name                    String
+  email                   String                   @unique
+  phone                   String?
+  passwordHash            String
+  role                    String                   @default("CUSTOMER") // CUSTOMER | ADMIN
+  createdAt               DateTime                 @default(now())
+  bookings                Booking[]
+  tournamentRegistrations TournamentRegistration[]
+}
+
+model Turf {
+  id               String         @id @default(cuid())
+  name             String
+  slug             String         @unique
+  sportType        String
+  size             String
+  description      String
+  pricePerHour     Int
+  peakPricePerHour Int
+  amenities        String         @default("[]")
+  photos           String         @default("[]")
+  isActive         Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  schedules        TurfSchedule[]
+  blockedSlots     BlockedSlot[]
+  bookings         Booking[]
+  bookedSlots      BookedSlot[]
+}
+
+model TurfSchedule {
+  id        String  @id @default(cuid())
+  turfId    String
+  dayOfWeek Int     // 0 = Sun, 1 = Mon, ... 6 = Sat
+  openHour  Int     @default(6)
+  closeHour Int     @default(23)
+  allow1Hr  Boolean @default(true)
+  allow2Hr  Boolean @default(true)
+  turf      Turf    @relation(fields: [turfId], references: [id], onDelete: Cascade)
+
+  @@unique([turfId, dayOfWeek])
+}
+
+model BlockedSlot {
+  id        String   @id @default(cuid())
+  turfId    String?
+  date      String   // YYYY-MM-DD
+  startHour Int?     // null when isHoliday is true
+  reason    String
+  isHoliday Boolean  @default(false)
+  createdAt DateTime @default(now())
+  turf      Turf?    @relation(fields: [turfId], references: [id], onDelete: Cascade)
+}
+
+model Booking {
+  id            String         @id @default(cuid())
+  bookingCode   String         @unique
+  userId        String?
+  turfId        String
+  date          String         // YYYY-MM-DD
+  startHour     Int
+  durationHours Int
+  customerName  String
+  customerPhone String
+  customerEmail String?
+  notes         String?
+  baseAmount    Int
+  addonsAmount  Int            @default(0)
+  taxAmount     Int
+  totalAmount   Int
+  status        String         @default("CONFIRMED") // PENDING | CONFIRMED | CANCELLED | COMPLETED
+  paymentStatus String         @default("PENDING") // PENDING | PAID | PAY_AT_VENUE | REFUNDED
+  paymentMethod String         @default("PAY_AT_VENUE") // RAZORPAY_TEST | PAY_AT_VENUE | CASH
+  isWalkIn      Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  turf          Turf           @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  addons        BookingAddon[]
+  bookedSlots   BookedSlot[]
+  payments      Payment[]
+}
+
+model BookedSlot {
+  id        String  @id @default(cuid())
+  bookingId String
+  turfId    String
+  date      String  // YYYY-MM-DD
+  hour      Int
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  turf      Turf    @relation(fields: [turfId], references: [id], onDelete: Cascade)
+
+  @@unique([turfId, date, hour])
+}
+
+model Addon {
+  id            String         @id @default(cuid())
+  name          String
+  category      String
+  price         Int
+  image         String
+  description   String
+  inStock       Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  bookingAddons BookingAddon[]
+}
+
+model BookingAddon {
+  id        String  @id @default(cuid())
+  bookingId String
+  addonId   String
+  quantity  Int
+  unitPrice Int
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  addon     Addon   @relation(fields: [addonId], references: [id], onDelete: Cascade)
+}
+
+model Tournament {
+  id            String                   @id @default(cuid())
+  name          String
+  sport         String
+  date          String                   // YYYY-MM-DD
+  time          String
+  entryFee      Int
+  maxTeams      Int
+  prizePool     String
+  rules         String
+  image         String
+  status        String                   @default("UPCOMING") // UPCOMING | ONGOING | COMPLETED
+  createdAt     DateTime                 @default(now())
+  registrations TournamentRegistration[]
+}
+
+model TournamentRegistration {
+  id             String     @id @default(cuid())
+  tournamentId   String
+  userId         String?
+  teamName       String
+  captainName    String
+  playersList    String     @default("[]")
+  phone          String
+  email          String
+  paymentStatus  String     @default("PAID") // PENDING | PAID | PAY_AT_VENUE
+  approvalStatus String     @default("PENDING") // PENDING | APPROVED | REJECTED
+  createdAt      DateTime   @default(now())
+  tournament     Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user           User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  payments       Payment[]
+}
+
+model Payment {
+  id                String                  @id @default(cuid())
+  bookingId         String?
+  tournamentRegId   String?
+  provider          String
+  providerOrderId   String?
+  providerPaymentId String?
+  amount            Int
+  status            String
+  createdAt         DateTime                @default(now())
+  booking           Booking?                @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tournamentReg     TournamentRegistration? @relation(fields: [tournamentRegId], references: [id], onDelete: Cascade)
+}
+
+model Setting {
+  id                 String  @id @default("default")
+  businessName       String  @default("TurfZone Arena")
+  contactEmail       String  @default("hello@turfzone.com")
+  contactPhone       String  @default("+91 98765 43210")
+  address            String  @default("42 Stadium Boulevard, Indiranagar Sports District, Bengaluru 560038")
+  cancellationHours  Int     @default(4)
+  rescheduleHours    Int     @default(2)
+  taxPercent         Int     @default(18)
+  peakStartHour      Int     @default(17)
+  peakEndHour        Int     @default(22)
+  weekendPeakEnabled Boolean @default(true)
+  razorpayEnabled    Boolean @default(true)
+  payAtVenueEnabled  Boolean @default(true)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
