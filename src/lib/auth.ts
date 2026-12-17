@@ -57,18 +57,22 @@ export async function getSession(): Promise<SessionPayload | null> {
   if (!payload) return null;
 
   // Verify user still exists
-  const user = await prisma.user.findUnique({
-    where: { id: payload.userId },
-    select: { id: true, email: true, name: true, role: true },
-  });
-  if (!user) return null;
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: { id: true, email: true, name: true, role: true },
+    });
+    if (!user) return null;
 
-  return {
-    userId: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role === "ADMIN" ? "ADMIN" : "CUSTOMER",
-  };
+    return {
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role === "ADMIN" ? "ADMIN" : "CUSTOMER",
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function requireAdminSession() {
